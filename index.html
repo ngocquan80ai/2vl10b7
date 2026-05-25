@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bài 7: Tính tốc độ từ độ dốc đồ thị</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEscapes: true
+            },
+            svg: { fontCache: 'global' }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .drag-item { cursor: grab; }
+        .drag-item:active { cursor: grabbing; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease, transform 0.3s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; transform: translate(-50%, -10px); }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+    <div id="app" class="max-w-6xl mx-auto p-4 flex flex-col h-screen overflow-hidden relative">
+        
+        <transition name="fade">
+            <div v-if="toast.show" 
+                 class="absolute top-20 left-1/2 transform -translate-x-1/2 z-50 px-6 py-3 rounded-lg shadow-xl text-white font-bold text-center"
+                 :class="toast.isError ? 'bg-red-600' : 'bg-green-600'">
+                <span v-html="toast.message"></span>
+            </div>
+        </transition>
+
+        <header class="bg-blue-800 text-white p-4 rounded-t-lg shadow-md flex justify-between items-center flex-shrink-0">
+            <div>
+                <h1 class="text-2xl font-bold">VẬT LÍ 10 - BÀI 7 (YÊU CẦU 16)</h1>
+                <p class="text-sm opacity-90">Tính tốc độ và vận tốc từ độ dốc của đồ thị d - t</p>
+            </div>
+            <div class="hidden md:block font-semibold italic text-blue-200">
+                Hình học hóa đại lượng động học
+            </div>
+        </header>
+
+        <nav class="bg-white shadow-md flex overflow-x-auto no-scrollbar rounded-b-lg mb-4 flex-shrink-0">
+            <button v-for="(tab, index) in tabs" :key="index" 
+                @click="changeTab(index + 1)"
+                class="flex-1 py-3 px-4 font-semibold text-center border-b-4 transition-colors whitespace-nowrap"
+                :class="activeTab === index + 1 ? 'border-blue-600 text-blue-600 bg-blue-50' : 'border-transparent text-gray-600 hover:bg-gray-100'">
+                {{ tab }}
+            </button>
+        </nav>
+
+        <main class="flex-1 overflow-y-auto bg-white rounded-lg shadow-md p-6 no-scrollbar relative">
+            
+            <div v-show="activeTab === 1" class="h-full flex flex-col">
+                <h2 class="text-xl font-bold text-blue-700 mb-2 border-b pb-2">🕹️ Hoạt động: Cân mắt đoán tốc độ qua độ dốc</h2>
+                <p class="italic text-gray-600 text-xs mb-4">Hãy kéo các thẻ trạng thái cơ học thả vào đúng ô mô tả đặc điểm hình học của đường đồ thị d - t.</p>
+                
+                <div class="p-4 bg-gray-50 rounded-lg min-h-[80px] flex flex-wrap justify-center gap-3 border-2 border-dashed border-gray-300 mb-6 flex-shrink-0"
+                     @dragover.prevent @drop="drop('source')">
+                    <div v-for="item in sourceItems" :key="item.id"
+                         draggable="true" @dragstart="dragStart(item, 'source')"
+                         class="drag-item bg-white border-2 border-blue-500 text-blue-900 font-bold px-3 py-1.5 rounded shadow text-xs hover:bg-blue-50 transition">
+                        {{ item.text }}
+                    </div>
+                    <div v-if="sourceItems.length === 0" class="text-green-600 font-bold italic text-sm self-center">
+                        🎉 Xuất sắc! Bạn đã định tính thành công mối quan hệ giữa hình dáng hình học và tốc độ vật lí!
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1">
+                    <div v-for="target in targets" :key="target.id"
+                         class="bg-gray-50 rounded-lg p-4 border-2 border-gray-300 flex flex-col min-h-[160px]"
+                         @dragover.prevent @drop="drop(target.id)">
+                        <h3 class="text-center font-bold text-gray-700 mb-3 text-xs uppercase bg-gray-200 py-1 rounded px-2">{{ target.name }}</h3>
+                        <div class="flex-1 flex flex-col gap-2">
+                            <div v-for="item in target.items" :key="item.id"
+                                 draggable="true" @dragstart="dragStart(item, target.id)"
+                                 class="bg-green-100 border-l-4 border-green-500 shadow-sm p-2 rounded text-[11px] font-medium text-green-900">
+                                🎯 {{ item.text }}
+                            </div>
+                            <div v-if="target.items.length === 0" class="text-gray-400 italic text-[10px] text-center py-10 border-2 border-dashed border-gray-200 rounded">Thả thẻ tương ứng vào đây...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-show="activeTab === 2">
+                <h2 class="text-xl font-bold text-blue-700 mb-4 border-b pb-2">📚 Biểu thức hệ số góc & Mô hình Tam giác hình học</h2>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                    <div class="space-y-4 text-sm leading-relaxed">
+                        <div class="bg-gray-50 border p-4 rounded-lg shadow-sm">
+                            <h3 class="font-bold text-gray-800 text-base mb-2">1. Định nghĩa toán lý về độ dốc</h3>
+                            <p class="mb-2">Trong chuyển động thẳng đều, vận tốc đại số của vật bằng hệ số góc (độ dốc) của đường biểu diễn độ dịch chuyển - thời gian ($d - t$):</p>
+                            <div class="bg-white border border-blue-200 p-3 rounded flex items-center justify-center my-3 shadow-inner">
+                                <span class="text-xl font-bold text-blue-700">$$\text{Độ dốc} = \frac{\Delta d}{\Delta t} = \frac{d_2 - d_1}{t_2 - t_1} = v$$</span>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-blue-50 border-l-4 border-blue-700 p-4 rounded-lg text-xs space-y-1.5 text-blue-900">
+                            <h3 class="font-bold text-sm">💡 Quy tắc vàng để biện luận nhanh đồ thị:</h3>
+                            <p>• Đường biểu diễn <strong>càng dốc đứng</strong> (góc nghiêng so với trục ngang càng lớn) $\rightarrow$ Tốc độ biến thiên vị trí càng nhanh, độ lớn vận tốc càng lớn.</p>
+                            <p>• Độ dốc dương (đường thẳng đi lên): Vật đi theo chiều dương ($v > 0$).</p>
+                            <p>• Độ dốc âm (đường thẳng đi xuống): Vật đi theo chiều âm ($v < 0$).</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-lg border p-4 flex flex-col items-center justify-center min-h-[260px] shadow-sm">
+                        <p class="text-xs font-bold text-gray-500 mb-2">MÔ HÌNH TAM GIÁC ĐỘ DỐC HÌNH HỌC</p>
+                        <svg viewBox="0 0 300 200" class="w-full h-auto">
+                            <line x1="40" y1="20" x2="40" y2="170" stroke="#475569" stroke-width="2"/>
+                            <line x1="40" y1="170" x2="280" y2="170" stroke="#475569" stroke-width="2"/>
+                            <text x="25" y="25" font-size="10" font-weight="bold" fill="#475569">d (m)</text>
+                            <text x="270" y="185" font-size="10" font-weight="bold" fill="#475569">t (s)</text>
+
+                            <line x1="60" y1="140" x2="240" y2="50" stroke="#3b82f6" stroke-width="3"/>
+                            
+                            <line x1="90" y1="125" x2="200" y2="125" stroke="#f97316" stroke-width="1.5" stroke-dasharray="4,3"/>
+                            <line x1="200" y1="125" x2="200" y2="70" stroke="#f97316" stroke-width="1.5" stroke-dasharray="4,3"/>
+                            
+                            <circle cx="90" cy="125" r="4" fill="#ef4444"/>
+                            <text x="80" y="115" font-size="9" font-weight="bold" fill="#ef4444">M (t₁,d₁)</text>
+                            
+                            <circle cx="200" cy="70" r="4" fill="#ef4444"/>
+                            <text x="195" y="60" font-size="9" font-weight="bold" fill="#ef4444">N (t₂,d₂)</text>
+
+                            <text x="140" y="140" fill="#ea580c" font-weight="bold" font-size="10">Δt = t₂ - t₁</text>
+                            <text x="208" y="100" fill="#ea580c" font-weight="bold" font-size="10">Δd = d₂ - d₁</text>
+                        </svg>
+                        <p class="text-[11px] text-gray-400 italic mt-2 text-center"></p>
+                    </div>
+                </div>
+            </div>
+
+            <div v-show="activeTab === 3" class="h-full flex flex-col">
+                <h2 class="text-xl font-bold text-blue-700 mb-2 border-b pb-2">🔬 Máy tính Tam giác độ dốc ảo và Biện luận đồ thị</h2>
+                
+                <div class="bg-gray-50 p-4 rounded-lg mb-4 flex flex-col md:flex-row gap-6 border flex-shrink-0 items-center">
+                    <div class="flex-1 w-full space-y-3">
+                        <div>
+                            <label class="block font-bold text-xs mb-1 text-gray-700">1. Lựa chọn dạng đồ thị chuyển động thẳng:</label>
+                            <select v-model="graphMode" class="w-full p-2 border border-gray-300 rounded text-xs font-semibold focus:ring-2 focus:ring-blue-500">
+                                <option value="slow_forward">Đồ thị 1: Dốc thoải hướng lên (Chạy tiến - Vận tốc nhỏ)</option>
+                                <option value="fast_forward">Đồ thị 2: Dốc đứng hướng lên (Chạy tiến nhanh - Vận tốc lớn)</option>
+                                <option value="backward">Đồ thị 3: Dốc hướng xuống dưới (Chạy lùi - Vận tốc có giá trị âm)</option>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="text-xs font-semibold text-gray-600 flex justify-between">Thời điểm nút thứ nhất (t₁): <span class="text-blue-600 font-bold">{{ t1 }} s</span></label>
+                                <input type="range" v-model.number="t1" min="0" max="4" step="1" class="w-full accent-blue-600 cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="text-xs font-semibold text-gray-600 flex justify-between">Thời điểm nút thứ hai (t₂): <span class="text-blue-600 font-bold">{{ t2 }} s</span></label>
+                                <input type="range" v-model.number="t2" min="5" max="10" step="1" class="w-full accent-blue-600 cursor-pointer">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="w-full md:w-5/12 bg-white border p-4 rounded-lg shadow-inner flex flex-col gap-1.5">
+                        <div class="text-center font-bold text-[10px] text-gray-400 tracking-wider">KẾT QUẢ ĐỘ DỐC ĐƯỜNG THẲNG TRỰC QUAN</div>
+                        <div class="text-xs space-y-1">
+                            <p>• Điểm nút 1: <span class="font-mono font-bold text-slate-700">M({{ t1 }}s, {{ d1 }}m)</span></p>
+                            <p>• Điểm nút 2: <span class="font-mono font-bold text-slate-700">N({{ t2 }}s, {{ d2 }}m)</span></p>
+                            <p class="border-t pt-1 flex justify-between">Cạnh kề hình học Δt: <span class="font-mono font-bold text-orange-600"><span>{{ t2 - t1 }}</span> s</span></p>
+                            <p class="flex justify-between">Cạnh đối hình học Δd: <span class="font-mono font-bold text-orange-600"><span>{{ d2 - d1 }}</span> m</span></p>
+                        </div>
+                        <div class="text-center text-xs font-bold bg-slate-900 text-green-400 py-1.5 rounded mt-1">
+                            Vận tốc v = Độ dốc = <span class="text-white"><span>{{ velocity }}</span> m/s</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex-1 bg-slate-50 border rounded-lg p-4 flex items-center justify-center relative overflow-hidden">
+                    <svg viewBox="0 0 400 280" class="w-full max-w-[500px] h-full">
+                        <g stroke="#e2e8f0" stroke-width="0.5">
+                            <line v-for="i in 10" :x1="50 + i*30" y1="20" :x2="50 + i*30" y2="240"/>
+                            <line v-for="i in 5" :x1="50" :y1="240 - i*40" x2="350" :y2="240 - i*40"/>
+                        </g>
+
+                        <line x1="50" y1="20" x2="50" y2="240" stroke="#334155" stroke-width="2"/>
+                        <line x1="50" y1="240" x2="360" y2="240" stroke="#334155" stroke-width="2"/>
+                        <text x="35" y="25" font-size="9" font-weight="bold" fill="#334155">d (m)</text>
+                        <text x="350" y="255" font-size="9" font-weight="bold" fill="#334155">t (s)</text>
+                        <text x="38" y="252" font-size="9" fill="#334155">O</text>
+
+                        <line :x1="50" :y1="getSvgY(getD(0))" :x2="350" :y2="getSvgY(getD(10))" stroke="#3b82f6" stroke-width="3" stroke-linecap="round"/>
+                        
+                        <line :x1="getSvgX(t1)" :y1="getSvgY(d1)" :x2="getSvgX(t2)" :y2="getSvgY(d1)" stroke="#f97316" stroke-width="2" stroke-dasharray="4,3"/>
+                        <line :x1="getSvgX(t2)" :y1="getSvgY(d1)" :x2="getSvgX(t2)" :y2="getSvgY(d2)" stroke="#f97316" stroke-width="2" stroke-dasharray="4,3"/>
+                        
+                        <circle :cx="getSvgX(t1)" :cy="getSvgY(d1)" r="5" fill="#ef4444"/>
+                        <text :x="getSvgX(t1) - 15" :y="getSvgY(d1) - 10" font-size="9" font-weight="bold" fill="#ef4444">M</text>
+                        
+                        <circle :cx="getSvgX(t2)" :cy="getSvgY(d2)" r="5" fill="#ef4444"/>
+                        <text :x="getSvgX(t2) + 8" :y="getSvgY(d2) - 5" font-size="9" font-weight="bold" fill="#ef4444">N</text>
+                        
+                        <text :x="(getSvgX(t1) + getSvgX(t2))/2 - 10" :y="getSvgY(d1) + 12" fill="#ea580c" font-size="9" font-weight="bold">Δt</text>
+                        <text :x="getSvgX(t2) + 6" :y="(getSvgY(d1) + getSvgY(d2))/2 + 4" fill="#ea580c" font-size="9" font-weight="bold">Δd</text>
+                    </svg>
+                </div>
+            </div>
+
+            <div v-show="activeTab === 4">
+                <h2 class="text-xl font-bold text-blue-700 mb-4 border-b pb-2">📝 Trắc nghiệm đo lường và biện luận hệ số góc</h2>
+                
+                <div class="space-y-6">
+                    <div v-for="(q, qIndex) in questions" :key="q.id" class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+                        <p class="font-bold text-gray-800 mb-3">Câu {{ qIndex + 1 }}: <span v-html="q.text"></span></p>
+                        
+                        <div class="flex flex-col gap-2">
+                            <button v-for="(opt, oIndex) in q.options" :key="oIndex"
+                                @click="selectOption(q.id, oIndex)"
+                                class="text-left px-4 py-3 border rounded-md transition-all duration-200 hover:bg-gray-100"
+                                :class="getOptionClass(q, oIndex)">
+                                <span class="font-bold mr-2">{{ String.fromCharCode(65 + oIndex) }}.</span>
+                                <span v-html="opt.text"></span>
+                            </button>
+                        </div>
+                        
+                        <div v-if="q.selected !== null" 
+                             class="mt-3 p-4 rounded-md text-sm border font-medium leading-relaxed"
+                             :class="q.options[q.selected].isCorrect ? 'bg-green-100 border-green-400 text-green-800' : 'bg-red-100 border-red-400 text-red-900'">
+                            💡 <strong>Phân tích kĩ thuật:</strong> <span v-html="q.options[q.selected].feedback"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+        </main>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted, nextTick } = Vue;
+
+        createApp({
+            setup() {
+                const tabs = ['1. Khởi động', '2. Lý thuyết', '3. Mô phỏng', '4. Trắc nghiệm'];
+                const activeTab = ref(1);
+
+                const triggerMathJax = () => {
+                    nextTick(() => {
+                        if (window.MathJax && window.MathJax.typesetClear) {
+                            window.MathJax.typesetClear();
+                            window.MathJax.typesetPromise().catch((err) => console.log(err));
+                        }
+                    });
+                };
+
+                const changeTab = (tabIndex) => {
+                    activeTab.value = tabIndex;
+                    triggerMathJax();
+                };
+
+                // --- TAB 1: KÉO THẢ MA TRẬN PHÂN LOẠI ---
+                const draggedItem = ref(null);
+                const toast = ref({ show: false, message: '', isError: false });
+
+                const showToast = (msg, isError = false) => {
+                    toast.value = { show: true, message: msg, isError };
+                    setTimeout(() => { toast.value.show = false; }, 2000);
+                };
+
+                const sourceItems = ref([
+                    { id: 1, text: 'Đường thẳng dốc đứng hướng lên trên.', targetId: 't1' },
+                    { id: 2, text: 'Độ lớn hệ số góc tam giác có giá trị lớn nhất.', targetId: 't1' },
+                    { id: 3, text: 'Đường thẳng dốc thoải hướng lên trên.', targetId: 't2' },
+                    { id: 4, text: 'Vật chuyển dịch vị trí chậm hơn theo chiều dương.', targetId: 't2' },
+                    { id: 5, text: 'Đường thẳng xiên góc hướng xuống phía dưới.', targetId: 't3' },
+                    { id: 6, text: 'Tỉ số cạnh đối chia cạnh kề mang giá trị âm.', targetId: 't3' }
+                ].sort(() => Math.random() - 0.5));
+
+                const targets = ref([
+                    { id: 't1', name: 'Tiến nhanh (v dương, lớn)', items: [] },
+                    { id: 't2', name: 'Tiến chậm (v dương, nhỏ)', items: [] },
+                    { id: 't3', name: 'Chạy lùi (v mang dấu âm)', items: [] }
+                ]);
+
+                const dragStart = (item, sourceId) => { draggedItem.value = { item, sourceId }; };
+                
+                const drop = (targetId) => {
+                    if (!draggedItem.value) return;
+                    const { item, sourceId } = draggedItem.value;
+                    if (targetId === sourceId) return;
+
+                    if (targetId !== 'source' && targetId !== item.targetId) {
+                        showToast('❌ Sai rồi! Hãy nhìn vào độ dốc lớn/nhỏ hoặc hướng lên/xuống của đường thẳng để phân loại.', true);
+                        draggedItem.value = null; return;
+                    }
+
+                    showToast('✅ Bạn lập luận hình học rất tốt!', false);
+                    if (sourceId === 'source') sourceItems.value = sourceItems.value.filter(i => i.id !== item.id);
+                    if (targetId !== 'source') targets.value.find(t => t.id === targetId).items.push(item);
+                    draggedItem.value = null;
+                };
+
+                // --- TAB 3: MÔ PHỎNG NỘI SUY TAM GIÁC ĐỘ DỐC CHUẨN XÁC ---
+                const graphMode = ref('slow_forward');
+                const t1 = ref(1);
+                const t2 = ref(7);
+
+                // Hàm xác định phương trình đường thẳng thô theo từng chế độ
+                const getD = (t) => {
+                    if (graphMode.value === 'slow_forward') return 2 * t + 5;   // v = 2 m/s
+                    if (graphMode.value === 'fast_forward') return 4.5 * t + 2; // v = 4.5 m/s
+                    if (graphMode.value === 'backward') return -3 * t + 45;     // v = -3 m/s
+                    return 0;
+                };
+
+                const d1 = computed(() => getD(t1.value));
+                const d2 = computed(() => getD(t2.value));
+                
+                const velocity = computed(() => {
+                    const dt = t2.value - t1.value;
+                    if (dt === 0) return "0.0";
+                    return ((d2.value - d1.value) / dt).toFixed(1);
+                });
+
+                // Ánh xạ tọa độ thực sang điểm Pixel trên khung SVG kích thước 400x280
+                const getSvgX = (t) => 50 + t * 30;         // Trục t chạy từ 0 đến 10s
+                const getSvgY = (d) => 240 - (d * 4);       // Trục d chạy từ 0 đến 50m
+
+                // --- TAB 4: TRẮC NGHIỆM PHẢN BIỆN CHUẨN 4 ĐÁP ÁN ---
+                const questions = ref([
+                    {
+                        id: 1,
+                        text: 'Công thức toán học xác định độ dốc (hệ số góc) của đường biểu diễn đồ thị độ dịch chuyển - thời gian ($d - t$) đi qua hai điểm $M(t_1, d_1)$ và $N(t_2, d_2)$ là:',
+                        options: [
+                            { text: '$\\text{Độ dốc} = \\frac{t_2 - t_1}{d_2 - d_1}$', isCorrect: false, feedback: 'Bẫy: Bạn đã lấy cạnh kề thời gian chia cho cạnh đối độ dịch chuyển (bị lộn ngược công thức).' },
+                            { text: '$\\text{Độ dốc} = \\frac{d_2 - d_1}{t_2 - t_1}$', isCorrect: true, feedback: 'Đúng: Hệ số góc của đường thẳng bằng biến thiên trục tung chia cho biến thiên trục hoành, tương ứng $\\frac{\\Delta d}{\\Delta t}$.' },
+                            { text: '$\\text{Độ dốc} = (d_2 - d_1) \\cdot (t_2 - t_1)$', isCorrect: false, feedback: 'Bẫy: Đây là phép tính tích số diện tích dưới đồ thị, không phải độ dốc.' },
+                            { text: '$\\text{Độ dốc} = \\sqrt{(d_2-d_1)^2 + (t_2-t_1)^2}$', isCorrect: false, feedback: 'Bẫy: Đây là công thức tính chiều dài hình học đoạn thẳng nối hai điểm (định lí Pitago), không phải hệ số góc.' }
+                        ], selected: null
+                    },
+                    {
+                        id: 2,
+                        text: 'Trên cùng một hệ trục tọa độ vuông góc phẳng $d - t$, đường biểu diễn chuyển động của vật A có góc dốc đứng cao hơn đường biểu diễn chuyển động của vật B. Kết luận nào sau đây là chính xác?',
+                        options: [
+                            { text: 'Vật A chuyển động thẳng đều với tốc độ nhỏ hơn vật B.', isCorrect: false, feedback: 'Bẫy: Đường càng dốc đứng thì vị trí thay đổi càng nhanh, tốc độ phải lớn hơn.' },
+                            { text: 'Vật A chuyển động thẳng đều với tốc độ lớn hơn vật B.', isCorrect: true, feedback: 'Đúng: Độ dốc của đồ thị đại diện cho độ lớn của tốc độ, đường thẳng càng dốc chứng tỏ vật dịch chuyển vị trí càng nhanh.' },
+                            { text: 'Hai vật chuyển động thẳng đều với tốc độ bằng nhau.', isCorrect: false, feedback: 'Bẫy: Tốc độ bằng nhau khi hai đường thẳng song song (có cùng độ dốc hệ số góc).' },
+                            { text: 'Vật A có thời gian chuyển động dài hơn vật B.', isCorrect: false, feedback: 'Bẫy: Độ dốc không quyết định tổng thời gian chuyển động trên trục.' }
+                        ], selected: null
+                    },
+                    {
+                        id: 3,
+                        text: 'Một vật chuyển động thẳng đều có đồ thị độ dịch chuyển - thời gian ($d - t$) hướng xuống phía dưới. Chọn hai điểm trên đồ thị, ta tính được tỉ số cạnh đối chia cho cạnh kề của tam giác độ dốc bằng $-4~m/s$. Giá trị đại số vận tốc và tốc độ chuyển động lần lượt là:',
+                        options: [
+                            { text: 'Vận tốc bằng $4~m/s$ và tốc độ bằng $4~m/s$.', isCorrect: false, feedback: 'Bẫy dấu: Đồ thị hướng xuống dưới bắt buộc giá trị đại số vận tốc phải mang dấu âm.' },
+                            { text: 'Vận tốc bằng $-4~m/s$ và tốc độ bằng $4~m/s$.', isCorrect: true, feedback: 'Đúng: Vận tốc mang giá trị đại số âm ($-4~m/s$) phản ánh vật chạy ngược chiều dương. Còn tốc độ là độ lớn đại lượng nên luôn mang giá trị dương ($4~m/s$).' },
+                            { text: 'Vận tốc bằng $-4~m/s$ và tốc độ bằng $-4~m/s$.', isCorrect: false, feedback: 'Bẫy chí mạng: Tốc độ là độ lớn mô-đun, không bao giờ nhận giá trị âm.' },
+                            { text: 'Vận tốc bằng $0~m/s$ và tốc độ bằng $4~m/s$.', isCorrect: false, feedback: 'Bẫy: Vật đang chuyển động lùi đều, vận tốc không thể bằng không.' }
+                        ], selected: null
+                    },
+                    {
+                        id: 4,
+                        text: 'Một chiếc xe máy chuyển động thẳng trên một quãng đường. Khi dựng tam giác độ dốc bao quanh đường biểu diễn $d - t$, nếu ta tăng khoảng cách thời gian giữa hai điểm chọn lựa $\\Delta t$ lên gấp đôi thì giá trị độ dốc tính toán được của đường thẳng sẽ biến đổi thế nào?',
+                        options: [
+                            { text: 'Giá trị độ dốc tăng lên gấp đôi.', isCorrect: false, feedback: 'Bẫy: Nhầm tưởng tỉ lệ thuận đơn thuần với một cạnh.' },
+                            { text: 'Giá trị độ dốc giảm đi một nửa.', isCorrect: false, feedback: 'Bẫy: Nhầm tưởng mẫu số tăng gấp đôi thì giá trị phân số giảm, quên mất cạnh đối $\\Delta d$ cũng tự động tăng lên tương ứng.' },
+                            { text: 'Giá trị độ dốc không thay đổi.', isCorrect: true, feedback: 'Tuyệt vời: Đây là đặc trưng cốt lõi của đường thẳng. Khi $\\Delta t$ tăng gấp đôi thì cạnh đối diện $\\Delta d$ của tam giác vuông cũng tự động tăng lên gấp đôi, khiến tỉ số hệ số góc $\\frac{\\Delta d}{\\Delta t}$ luôn là hằng số không đổi tại mọi vị trí!' },
+                            { text: 'Giá trị độ dốc giảm đi bốn lần.', isCorrect: false, feedback: 'Bẫy: Biện luận sai lệch quy tắc hàm bậc nhất.' }
+                        ], selected: null
+                    }
+                ]);
+
+                const selectOption = (qId, optIdx) => {
+                    const q = questions.value.find(q => q.id === qId);
+                    if (q.selected === null) {
+                        q.selected = optIdx;
+                        triggerMathJax();
+                    }
+                };
+
+                const getOptionClass = (q, oIndex) => {
+                    if (q.selected === null) return 'bg-white hover:bg-gray-100 border-gray-300';
+                    if (q.selected === oIndex) return q.options[oIndex].isCorrect ? 'bg-green-600 text-white border-green-700' : 'bg-red-500 text-white border-red-600';
+                    if (q.options[oIndex].isCorrect) return 'bg-green-100 border-green-500 text-green-900 font-bold'; 
+                    return 'bg-gray-100 border-gray-200 opacity-60'; 
+                };
+
+                onMounted(() => {
+                    triggerMathJax();
+                });
+
+                return {
+                    tabs, activeTab, changeTab, toast, sourceItems, targets, dragStart, drop,
+                    graphMode, t1, t2, d1, d2, velocity, getSvgX, getSvgY, getD,
+                    questions, selectOption, getOptionClass
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
